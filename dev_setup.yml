@@ -1,0 +1,179 @@
+---
+- name: Full Dev Environment Setup
+  hosts: localhost
+  connection: local
+  become: yes
+
+  tasks:
+    # ---------------- Python ----------------
+    - name: Install Python dependencies
+      apt:
+        name:
+          - software-properties-common
+          - curl
+          - build-essential
+          - libssl-dev
+          - zlib1g-dev
+          - libbz2-dev
+          - libreadline-dev
+          - libsqlite3-dev
+          - wget
+          - llvm
+          - libncurses5-dev
+          - libncursesw5-dev
+          - xz-utils
+          - tk-dev
+          - libffi-dev
+          - liblzma-dev
+        state: present
+        update_cache: yes
+
+    - name: Install pyenv for Python version management
+      git:
+        repo: "https://github.com/pyenv/pyenv.git"
+        dest: "/home/darkhorse/.pyenv"
+        version: master
+      become: no
+      become_user: darkhorse
+
+    - name: Set up pyenv in bashrc
+      lineinfile:
+        path: "/home/darkhorse/.bashrc"
+        line: 'export PATH="$HOME/.pyenv/bin:$PATH" && eval "$(pyenv init -)"'
+        create: yes
+      become: no
+      become_user: darkhorse
+
+    - name: Install latest Python with pyenv
+      shell: |
+        export PATH="$HOME/.pyenv/bin:$PATH"
+        eval "$(pyenv init -)"
+        pyenv install -s 3.12.6
+        pyenv global 3.12.6
+      args:
+        executable: /bin/bash
+      become: no
+      become_user: darkhorse
+
+    # ---------------- Node.js ----------------
+    - name: Add NodeSource repository for latest Node.js
+      shell: curl -fsSL https://deb.nodesource.com/setup_current.x | bash -
+      args:
+        executable: /bin/bash
+
+    - name: Install Node.js
+      apt:
+        name: nodejs
+        state: latest
+
+    # ---------------- Rust ----------------
+    - name: Install Rust (via rustup)
+      shell: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+      args:
+        creates: "/home/darkhorse/.cargo/bin/rustc"
+      become: no
+      become_user: darkhorse
+
+    - name: Add Rust to PATH
+      lineinfile:
+        path: "/home/darkhorse/.bashrc"
+        line: 'export PATH="$HOME/.cargo/bin:$PATH"'
+        create: yes
+      become: no
+      become_user: darkhorse
+
+    # ---------------- VS Code ----------------
+    - name: Import Microsoft GPG key
+      apt_key:
+        url: https://packages.microsoft.com/keys/microsoft.asc
+        state: present
+
+    - name: Add VS Code repository
+      apt_repository:
+        repo: "deb [arch=amd64] https://packages.microsoft.com/repos/vscode stable main"
+        state: present
+
+    - name: Install VS Code
+      apt:
+        name: code
+        state: latest
+        update_cache: yes
+
+    # ---------------- Docker ----------------
+    - name: Install Docker dependencies
+      apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - gnupg
+          - lsb-release
+        state: present
+
+    - name: Add Docker GPG key
+      apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+
+    - name: Add Docker repository
+      apt_repository:
+        repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+
+    - name: Install Docker
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: latest
+        update_cache: yes
+
+    - name: Add darkhorse to docker group
+      user:
+        name: darkhorse
+        groups: docker
+        append: yes
+
+    - name: Give docker.sock full permissions
+      file:
+        path: /var/run/docker.sock
+        mode: '0666'
+        state: file
+
+    # ---------------- PostgreSQL ----------------
+    - name: Add PostgreSQL repo key
+      apt_key:
+        url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+        state: present
+
+    - name: Add PostgreSQL repository
+      apt_repository:
+        repo: "deb http://apt.postgresql.org/pub/repos/apt {{ ansible_distribution_release }}-pgdg main"
+        state: present
+
+    - name: Install PostgreSQL
+      apt:
+        name: postgresql
+        state: latest
+        update_cache: yes
+
+    # ---------------- Foundry ----------------
+    - name: Install Foundry
+      shell: |
+        curl -L https://foundry.paradigm.xyz | bash
+        ~/.foundry/bin/foundryup
+      args:
+        creates: /home/darkhorse/.foundry/bin/foundryup
+      become: no
+      become_user: darkhorse
+
+    - name: Add Foundry to PATH
+      lineinfile:
+        path: /home/darkhorse/.bashrc
+        line: 'export PATH="$HOME/.foundry/bin:$PATH"'
+        create: yes
+      become: no
+      become_user: darkhorse
